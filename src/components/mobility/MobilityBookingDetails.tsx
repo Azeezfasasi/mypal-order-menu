@@ -213,7 +213,12 @@ export default function MobilityBookingDetails({ id }: { id: string }) {
           {/* Price */}
           <Card title="Price Summary">
             <div className="space-y-2 text-sm">
-              {booking.base_fare !== undefined && <Row label="Vehicle" value={formatNaira(booking.base_fare)} />}
+              {booking.base_fare !== undefined &&
+                (booking.original_fare !== undefined ? (
+                  <Row label={`Agreed price (calculated fare ${formatNaira(booking.original_fare)})`} value={formatNaira(booking.base_fare)} />
+                ) : (
+                  <Row label="Vehicle" value={formatNaira(booking.base_fare)} />
+                ))}
               {booking.add_ons
                 .filter((addOn) => addOn.amount)
                 .map((addOn, i) => (

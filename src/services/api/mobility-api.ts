@@ -259,6 +259,7 @@ export const normalizeBooking = (raw: RawRecord): MobilityBooking => {
       money(fare, "total", "final_amount", "collected_amount") ??
       0,
     base_fare: money(fare, "base_fare", "vehicle_fare", "base_price"),
+    original_fare: money(raw, "fare_override_original"),
     vat: money(fare, "vat", "vat_amount"),
     discount: money(fare, "discount", "discount_amount"),
     add_ons: Array.isArray(addOns) ? (addOns as RawRecord[]).map(normalizeAddOn) : [],
