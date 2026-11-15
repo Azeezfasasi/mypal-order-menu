@@ -91,6 +91,10 @@ export interface MobilityVehicle {
   available_units: number;
   out_of_service_units: number;
   booked_units?: number;
+  /** Inventory with a period (BE-22): free units on the busiest day of the range */
+  available_in_period?: number;
+  /** Inventory with a period (BE-22): units booked on that day */
+  booked_in_period?: number;
   /** Naira (converted from base_price_kobo) */
   base_price: number;
   discount_percentage?: number;
@@ -182,6 +186,8 @@ export interface MobilityInventoryMetrics {
 export interface MobilityInventory {
   metrics: MobilityInventoryMetrics;
   vehicles: MobilityVehicle[];
+  /** The date range the rows are for (YYYY-MM-DD), when a period was sent */
+  period?: { from: string; to: string };
   total: number;
   page: number;
   limit: number;
@@ -209,7 +215,9 @@ export interface MobilityBookingParams {
   trip_type?: MobilityTripType;
   status?: MobilityBookingStatus;
   search?: string;
-  /** DD-MM-YYYY */
+  /** today | 3day | weekly | custom (BE-22) */
+  period?: string;
+  /** DD-MM-YYYY, with period=custom */
   from_date?: string;
   to_date?: string;
   page?: number;
@@ -226,8 +234,11 @@ export interface MobilityVehicleParams {
 
 export interface MobilityInventoryParams {
   category?: MobilityCategory;
-  /** today | 3-day | weekly | YYYY-MM-DD */
+  /** today | 3day | weekly | custom (BE-22) */
   period?: string;
+  /** DD-MM-YYYY, with period=custom */
+  from_date?: string;
+  to_date?: string;
   page?: number;
   limit?: number;
 }

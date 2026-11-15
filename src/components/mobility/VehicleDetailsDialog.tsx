@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { MOBILITY_CATEGORIES, VEHICLE_FEATURE_LABELS, type MobilityVehicle } from "@/types/mobility-types";
-import { bookedUnits, formatNaira, vehicleName } from "./mobility-utils";
+import { availableUnits, bookedUnits, formatNaira, vehicleName } from "./mobility-utils";
 import { discountedPrice, FEATURE_ICONS, vehicleAvailability } from "./VehicleCard";
 
 interface VehicleDetailsDialogProps {
@@ -29,7 +29,7 @@ export function VehicleDetailsDialog({ vehicle, onOpenChange, onEditAvailability
   const image = vehicle.gallery_images[imageIndex];
   const units = [
     { label: "Total", value: vehicle.total_units, tone: "bg-gray-50" },
-    { label: "Available", value: vehicle.available_units, tone: "bg-emerald-50" },
+    { label: "Available", value: availableUnits(vehicle), tone: "bg-emerald-50" },
     { label: "Booked", value: bookedUnits(vehicle), tone: "bg-amber-50" },
     { label: "Out of service", value: vehicle.out_of_service_units, tone: "bg-red-50" },
   ];

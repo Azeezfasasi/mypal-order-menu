@@ -24,7 +24,7 @@ import { MobilityPagination } from "./MobilityPagination";
 import { VehicleCard } from "./VehicleCard";
 import { VehicleDetailsDialog } from "./VehicleDetailsDialog";
 import { VehicleFormDialog } from "./VehicleFormDialog";
-import { bookedUnits } from "./mobility-utils";
+import { bookedUnits, periodParams, type PeriodParams } from "./mobility-utils";
 import { useMobilityCategory } from "./use-mobility-category";
 
 const PAGE_SIZE = 20;
@@ -46,16 +46,18 @@ export default function MobilityFleetPage() {
   const [addBookingOpen, setAddBookingOpen] = useState(false);
   const updateAvailability = MobilityApi.useUpdateAvailability();
 
+  // BE-22: today, or the picked day as a one-day custom range
+  const dayPeriod: PeriodParams = isToday(day) ? { period: "today" } : periodParams("custom", { from: day, to: day });
   const { data, isLoading, isFetching } = MobilityApi.useInventory(
     {
       category,
-      period: isToday(day) ? "today" : format(day, "yyyy-MM-dd"),
+      ...dayPeriod,
       page,
       limit: PAGE_SIZE,
     },
     { refetchInterval: LIVE_REFRESH_MS }
   );
-  const { data: stats } = MobilityApi.useStats(category);
+  const { data: stats } = MobilityApi.useStats(category, dayPeriod);
 
   useEffect(() => {
     setPage(1);

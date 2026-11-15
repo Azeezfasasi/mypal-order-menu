@@ -26,7 +26,7 @@ import { MobilityCategoryTabs } from "./MobilityCategoryTabs";
 import { DarkStatCards } from "./MobilityStatCards";
 import { PeriodChips } from "./PeriodChips";
 import { VehicleFormDialog } from "./VehicleFormDialog";
-import { getPeriodRange, toApiDate, type Period } from "./mobility-utils";
+import { periodParams, type Period } from "./mobility-utils";
 import { useMobilityCategory } from "./use-mobility-category";
 
 // The API's default page size (other sizes are rejected until it parses `limit`)
@@ -68,15 +68,15 @@ export default function MobilityBookingsPage() {
   const tableRef = useRef<HTMLDivElement>(null);
   const { downloadPdf, isDownloading } = usePdfDownload();
 
-  const range = period === "custom" ? customRange : getPeriodRange(period);
-  const { data: stats, isLoading: statsLoading } = MobilityApi.useStats(category);
+  // BE-22: the chips filter the stat cards and the bookings table by trip date
+  const dates = periodParams(period, customRange);
+  const { data: stats, isLoading: statsLoading } = MobilityApi.useStats(category, dates);
   const { data, isLoading, isFetching } = MobilityApi.useBookings({
     category,
     trip_type: tripType || undefined,
     status: status || undefined,
     search: debouncedSearch || undefined,
-    from_date: range?.from ? toApiDate(range.from) : undefined,
-    to_date: range?.to ? toApiDate(range.to) : range?.from ? toApiDate(range.from) : undefined,
+    ...dates,
     page,
     limit: PAGE_SIZE,
   });

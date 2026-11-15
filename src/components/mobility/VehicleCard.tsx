@@ -23,7 +23,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { VEHICLE_FEATURE_LABELS, type MobilityVehicle, type VehicleFeature } from "@/types/mobility-types";
-import { formatNaira, vehicleName } from "./mobility-utils";
+import { availableUnits, formatNaira, vehicleName } from "./mobility-utils";
 
 export const FEATURE_ICONS: Record<VehicleFeature, LucideIcon> = {
   AC: Snowflake,
@@ -37,7 +37,7 @@ type Availability = { label: string; dot: string; pill: string };
 
 export const vehicleAvailability = (vehicle: MobilityVehicle): Availability => {
   if (!vehicle.is_active) return { label: "Unavailable", dot: "bg-gray-400", pill: "bg-gray-100 text-gray-600" };
-  if (vehicle.available_units <= 0) return { label: "Fully Booked", dot: "bg-red-500", pill: "bg-red-50 text-red-600" };
+  if (availableUnits(vehicle) <= 0) return { label: "Fully Booked", dot: "bg-red-500", pill: "bg-red-50 text-red-600" };
   return { label: "Available", dot: "bg-emerald-500", pill: "bg-emerald-50 text-emerald-700" };
 };
 
@@ -132,7 +132,7 @@ export function VehicleCard({
 
         <h3 className="mt-1 truncate text-lg font-bold text-gray-900">{vehicleName(vehicle)}</h3>
         <p className="text-xs text-gray-500">
-          {vehicle.available_units} of {vehicle.total_units} available · {vehicle.plate_number}
+          {availableUnits(vehicle)} of {vehicle.total_units} available · {vehicle.plate_number}
         </p>
 
         {specs.length > 0 && (
