@@ -7,6 +7,7 @@ import {
   useDeleteNotification,
   useMarkNotificationAsRead,
 } from "@/examples/notification-api-usage";
+import { notificationPath } from "@/lib/push-notifications";
 import { NotificationType } from "@/types/enums";
 import type { Notification } from "@/types/notification-types";
 import { formatDistanceToNow } from "date-fns";
@@ -84,6 +85,11 @@ export function NotificationItem({ notification }: NotificationItemProps) {
     markAsRead.mutate(notification.id);
   };
 
+  // Same routing as tapping the push notification; otherwise the backend actionUrl without /business
+  const routed = notificationPath(notification.data);
+  const detailsPath =
+    routed !== "/notifications" ? routed : notification.actionUrl ? notification.actionUrl.replace(/^\/business/, "") : null;
+
   const handleDelete = () => {
     deleteNotification.mutate(notification.id);
   };
@@ -143,9 +149,12 @@ export function NotificationItem({ notification }: NotificationItemProps) {
                       addSuffix: true,
                     })}
                   </span>
-                  {notification.actionUrl && (
+                  {detailsPath && (
                     <Link
-                      href={notification.actionUrl.replace(/^\/business/, "")}
+                      href={detailsPath}
+                      onClick={() => {
+                        if (!notification.isRead) markAsRead.mutate(notification.id);
+                      }}
                       className="inline-flex items-center gap-1 text-xs text-primary font-medium hover:underline whitespace-nowrap"
                     >
                       <ExternalLink className="h-3 w-3" />

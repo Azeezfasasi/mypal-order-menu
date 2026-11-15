@@ -126,6 +126,10 @@ export const unregisterThisDevice = async (): Promise<void> => {
  */
 export const notificationPath = (data: Record<string, unknown> | undefined | null): string => {
   const d = (data ?? {}) as Record<string, string | undefined>;
+  // Beach Houses and Boat & Yacht send their category with NEW_BOOKING / GUEST_CANCELLED / UPCOMING.
+  // Checked before the event switch: GUEST_CANCELLED is also used by fine dining and accommodation.
+  if (d.category === "BEACH_HOUSE") return d.bookingId ? `/beach-houses/bookings/${d.bookingId}` : "/beach-houses/bookings";
+  if (d.category === "BOAT_CRUISE") return d.bookingId ? `/boat-cruises/bookings/${d.bookingId}` : "/boat-cruises?tab=bookings";
   switch (d.event) {
     case "NEW_MOBILITY_BOOKING":
       return d.bookingId ? `/mobility/bookings/${d.bookingId}` : "/mobility/bookings";
