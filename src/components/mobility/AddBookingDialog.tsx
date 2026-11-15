@@ -84,6 +84,8 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
   const [endDate, setEndDate] = useState(today);
   const [endTime, setEndTime] = useState("");
   const [notes, setNotes] = useState("");
+  // Agreed price in naira (BE-23); null = use the calculated fare
+  const [customAmount, setCustomAmount] = useState<string | null>(null);
   // Remounts the address fields so they clear between bookings
   const [formKey, setFormKey] = useState(0);
 
@@ -133,6 +135,11 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
     open ? farePayload : null
   );
 
+  // A MyPal app booking always uses the calculated fare
+  const canSetAmount = source !== "MYPAL_APP";
+  const usingCustom = canSetAmount && customAmount !== null;
+  const customNaira = usingCustom && customAmount.trim() !== "" ? Number(customAmount) : undefined;
+
   useEffect(() => {
     if (!open) return;
     setSource("WALK_IN");
@@ -151,6 +158,7 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
     setEndDate(today);
     setEndTime("");
     setNotes("");
+    setCustomAmount(null);
     setFormKey((k) => k + 1);
   }, [open, defaultCategory, today]);
 
@@ -202,6 +210,11 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
       return;
     }
 
+    if (usingCustom && (customNaira === undefined || !Number.isFinite(customNaira) || customNaira < 0)) {
+      toast.error("Enter the agreed price, or use the calculated fare");
+      return;
+    }
+
     const payload: CreateMobilityBookingPayload = {
       business_id: businessId,
       vehicle_id: vehicleId,
@@ -214,6 +227,7 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
       pickup_location: toLocationPayload(pickup),
       dropoff_location: dropoff ? toLocationPayload(dropoff) : undefined,
       selected_add_ons: selectedAddOns.length ? selectedAddOns : undefined,
+      amount_kobo: usingCustom && customNaira !== undefined ? Math.round(customNaira * 100) : undefined,
       notes: notes.trim() || undefined,
       ...(tripType === "CHARTER"
         ? {
@@ -474,6 +488,14 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
                 <span className="text-gray-400">Choose a vehicle to see the fare</span>
               ) : fareLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+              ) : usingCustom ? (
+                <span className="font-semibold text-gray-900">
+                  {formatNaira((customNaira ?? 0) + (fare?.add_ons ?? 0))}
+                  <span className="ml-2 text-xs font-normal text-gray-500">
+                    agreed price{fare?.add_ons ? ` + ${formatNaira(fare.add_ons)} add-ons` : ""}
+                    {fare ? ` · calculated fare ${formatNaira(fare.total)}` : ""}
+                  </span>
+                </span>
               ) : fareError || !fare ? (
                 <span className="text-gray-500">Fare is calculated when the booking is saved</span>
               ) : (
@@ -485,6 +507,32 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
                 </span>
               )}
             </div>
+            {/* Agreed price (BE-23): only for walk-in, phone, website and OTA bookings */}
+            {canSetAmount &&
+              vehicleId &&
+              (usingCustom ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      inputMode="decimal"
+                      aria-label="Agreed price (₦)"
+                      placeholder="Agreed price in ₦, e.g. 7000"
+                      value={customAmount ?? ""}
+                      onChange={(e) => setCustomAmount(e.target.value.replace(/[^\d.]/g, ""))}
+                      className="h-11"
+                      autoFocus
+                    />
+                    <Button type="button" variant="ghost" onClick={() => setCustomAmount(null)} className="shrink-0 text-orange-600 hover:text-orange-700">
+                      Use calculated fare
+                    </Button>
+                  </div>
+                  <p className="text-xs text-gray-500">Replaces the vehicle fare. Add-ons are added on top. Enter 0 for a complimentary ride.</p>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setCustomAmount(fare ? String(fare.base_fare) : "")} className="text-sm font-medium text-orange-600 hover:underline">
+                  Set an agreed price
+                </button>
+              ))}
           </Field>
 
           <Field label="Note (Optional)">

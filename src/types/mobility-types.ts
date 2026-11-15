@@ -154,6 +154,8 @@ export interface MobilityBooking {
   /** Naira */
   amount: number;
   base_fare?: number;
+  /** Set when the business agreed a custom price: the fare the vehicle would have charged (BE-23) */
+  original_fare?: number;
   vat?: number;
   discount?: number;
   add_ons: MobilityBookingAddOn[];
@@ -296,6 +298,8 @@ export interface CreateMobilityBookingPayload {
   dropoff_location?: LocationPayload;
   selected_add_ons?: BookingAddOnPayload[];
   notes?: string;
+  /** Agreed price that replaces the vehicle fare (BE-23). Not allowed on MYPAL_APP bookings. */
+  amount_kobo?: number;
 }
 
 export interface CalculateFarePayload {
