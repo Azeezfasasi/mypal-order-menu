@@ -40,6 +40,36 @@ export const PERIOD_LABELS: Record<Exclude<Period, "all">, string> = {
   custom: "Custom",
 };
 
+export interface PeriodParams {
+  period?: string;
+  from_date?: string;
+  to_date?: string;
+}
+
+/**
+ * The BE-22 period params for the stats, bookings and inventory calls:
+ * today | 3day | weekly, or custom with DD-MM-YYYY dates. "all" (View all) and a
+ * custom chip with no range picked yet send nothing, so the API returns everything.
+ */
+export const periodParams = (period: Period, range?: { from?: Date; to?: Date }): PeriodParams => {
+  if (period === "all") return {};
+  if (period === "custom") {
+    if (!range?.from) return {};
+    return { period: "custom", from_date: toApiDate(range.from), to_date: toApiDate(range.to ?? range.from) };
+  }
+  return { period: period === "3-day" ? "3day" : period };
+};
+
+/** "2026-11-15" → "15 Nov" */
+const shortDay = (iso: string) => {
+  const d = parseISO(iso);
+  return isValid(d) ? format(d, "d MMM") : iso;
+};
+
+/** "15 Nov" or "15 Nov – 21 Nov" for the period the inventory rows cover */
+export const formatPeriodRange = (range?: { from: string; to: string }) =>
+  !range ? "" : range.from === range.to ? shortDay(range.from) : `${shortDay(range.from)} – ${shortDay(range.to)}`;
+
 /** Today, the next 3 days or the next 7 days, starting today */
 export const getPeriodRange = (period: Period): { from: Date; to: Date } | undefined => {
   const today = new Date();
@@ -91,8 +121,11 @@ export const vehicleName = (vehicle?: { make: string; model: string; vehicle_cla
   vehicle ? [vehicle.make, vehicle.model].filter(Boolean).join(" ") || vehicle.vehicle_class || "Vehicle" : "—";
 
 /** Units neither available nor out of service are booked */
+// With a period (BE-22) the inventory sends the free and booked units for that range
+export const availableUnits = (v: MobilityVehicle) => v.available_in_period ?? v.available_units;
+
 export const bookedUnits = (v: MobilityVehicle) =>
-  v.booked_units ?? Math.max(0, v.total_units - v.available_units - v.out_of_service_units);
+  v.booked_in_period ?? v.booked_units ?? Math.max(0, v.total_units - v.available_units - v.out_of_service_units);
 
 export const initials = (name: string) =>
   name

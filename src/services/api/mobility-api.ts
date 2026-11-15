@@ -161,6 +161,8 @@ export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
         get(vehicle, "out_of_service_units")
     ),
     booked_units: optNumber(get(raw, "booked_units", "booked", "in_use_units")),
+    available_in_period: optNumber(get(raw, "available_in_period")),
+    booked_in_period: optNumber(get(raw, "booked_in_period")),
     base_price: money(raw, "base_price", "price") ?? money(vehicle, "base_price", "price") ?? 0,
     discount_percentage: optNumber(get(vehicle, "discount_percentage")),
     description: str(get(vehicle, "description")),
@@ -305,6 +307,16 @@ function normalizePaged<T>(
   };
 }
 
+const inventoryPeriod = (value: unknown): { from: string; to: string } | undefined => {
+  const raw = asRecord(value);
+  const rows = get(raw, "data", "items", "vehicles", "inventory", "rows");
+  const first = Array.isArray(rows) ? asRecord(rows[0]) : undefined;
+  const period = asRecord(get(first, "period"));
+  const from = str(get(period, "from"));
+  const to = str(get(period, "to"));
+  return from && to ? { from, to } : undefined;
+};
+
 const normalizeInventory = (
   value: unknown,
   fallback: { page: number; limit: number }
@@ -321,6 +333,8 @@ const normalizeInventory = (
       pending_assignment: toNumber(get(metrics, "pending_assignment", "pending_assignments", "pending")),
     },
     vehicles: list.items,
+    // Each row carries the same { from, to } when a period was sent
+    period: inventoryPeriod(value),
     total: list.total,
     page: list.page,
     limit: list.limit,
@@ -349,8 +363,8 @@ const createMobilityApi = () => {
   };
 
   return {
-    useStats: (category?: MobilityCategory) => {
-      const params = removeEmptyParams({ category });
+    useStats: (category?: MobilityCategory, period: { period?: string; from_date?: string; to_date?: string } = {}) => {
+      const params = removeEmptyParams({ category, ...period });
       return useQuery<MobilityStats>({
         queryKey: MOBILITY_QUERY_KEYS.stats(params),
         queryFn: async () => {
