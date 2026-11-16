@@ -14,11 +14,13 @@ import { processBusinessAuth } from "@/lib/auth-flow-utils";
 import { BusinessAuthApi } from "@/services/api/auth-api";
 import { useAuthStore } from "@/stores/auth-store";
 
+/** Seconds before the code can be sent again: enough for an email to arrive, short enough not to strand anyone */
+const RESEND_AFTER_SECONDS = 30;
+
 export default function VerifyForm() {
   const router = useRouter();
   const [otp, setOtp] = useState<string[]>(Array(4).fill(""));
-  // 2 minutes (120 seconds) countdown for OTP
-  const [timeLeft, setTimeLeft] = useState(120);
+  const [timeLeft, setTimeLeft] = useState(RESEND_AFTER_SECONDS);
   const [isLoading, setIsLoading] = useState(false);
 
   // Get data from auth store
@@ -34,47 +36,40 @@ export default function VerifyForm() {
   const { useVerifyOtp, useResendOtp } = BusinessAuthApi;
 
   const { mutate: verifyOtpMutation } = useVerifyOtp();
-  const { mutate: resendOtpMutation } = useResendOtp();
+  const { mutate: resendOtpMutation, isPending: resending } = useResendOtp();
 
   // Timer effect
   useEffect(() => {
-    // Start countdown timer (1s tick)
+    // Keeps ticking at 0 so the countdown restarts when Resend sets it back
     const timer = setInterval(() => {
-      setTimeLeft((prevTime) => {
-        if (prevTime <= 1) {
-          // When reaching 0 ensure timer is cleared and value stays at 0
-          clearInterval(timer);
-          return 0;
-        }
-        return prevTime - 1;
-      });
+      setTimeLeft((prevTime) => Math.max(prevTime - 1, 0));
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []); // Empty dependency array so it only runs once
+  }, []);
 
   const resendOtp = useCallback(() => {
     // Reset OTP fields
     setOtp(Array(4).fill(""));
 
     // Reset timer
-    setTimeLeft(120);
+    setTimeLeft(RESEND_AFTER_SECONDS);
 
     // Call resend OTP mutation
     if (email) {
       resendOtpMutation(email, {
         onSuccess: () => {
-          toast.success("OTP resent successfully", {
-            description:
-              "Please check your email for the new verification code.",
+          toast.success("New code sent", {
+            description: `Check ${email}, including the spam or junk folder.`,
           });
         },
         onError: (error) => {
-          toast.error("Failed to resend OTP", {
+          // Let them try again straight away
+          setTimeLeft(0);
+          toast.error("We couldn't send a new code", {
             description:
-              error.response?.data?.message || "Please try again later.",
+              error.response?.data?.message || "Please try again in a moment.",
           });
-          console.error("Resend OTP error:", error);
         },
       });
     }
@@ -202,34 +197,20 @@ export default function VerifyForm() {
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
             <div className="space-y-2">
-              <p>We couldn&apos;t find your email address in the session.</p>
-              <p>This usually happens when:</p>
-              <ul className="list-disc ml-4 space-y-1">
-                <li>Your session has expired</li>
-                <li>You refreshed the page after a long time</li>
-                <li>Browser data was cleared</li>
-              </ul>
+              <p>Your verification session has expired.</p>
               <p className="font-medium">
-                Please go back to login or signup to continue.
+                Sign in again and we&apos;ll email you a new code.
               </p>
             </div>
           </AlertDescription>
         </Alert>
-        <div className="flex space-x-4">
-          <Button
-            onClick={() => router.push("/login")}
-            className="flex-1 bg-primary hover:bg-primary/90"
-          >
-            Go to Login
-          </Button>
-          <Button
-            onClick={() => router.push("/signup")}
-            variant="outline"
-            className="flex-1"
-          >
-            Sign Up
-          </Button>
-        </div>
+        {/* Businesses register in business-admin, so the Operations app only offers sign-in */}
+        <Button
+          onClick={() => router.push("/login")}
+          className="w-full bg-primary hover:bg-primary/90"
+        >
+          Go to Login
+        </Button>
       </div>
     );
   }
@@ -250,14 +231,18 @@ export default function VerifyForm() {
         <OtpInputGroup value={otp} onChange={setOtp} length={4} />
 
         <div className="flex items-center justify-between text-sm">
-          <span>{formatTime(timeLeft)}</span>
+          <span className="text-gray-600">Didn&apos;t get the code?</span>
           <button
             type="button"
             onClick={resendOtp}
-            disabled={timeLeft > 0}
+            disabled={timeLeft > 0 || resending}
             className="flex items-center text-primary disabled:text-gray-400"
           >
-            Resend OTP
+            {resending
+              ? "Sending..."
+              : timeLeft > 0
+                ? `Resend code in ${formatTime(timeLeft)}`
+                : "Resend code"}
           </button>
         </div>
 

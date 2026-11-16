@@ -183,16 +183,8 @@ export const createBusinessAuthApi = () => {
 
           return response.data;
         },
-        onSuccess: (data) => {
-          console.log("OTP verification success:", { data });
-          toast.success(data.message);
-
-          // Do NOT set session here. Caller should determine tokenType and set session after processing auth flow.
-        },
+        // The verify page shows the result and sets the session; only log here so there's one notification
         onError: (error) => {
-          toast.error("OTP verification failed", {
-            description: error.response?.data?.message || "Please try again.",
-          });
           console.error("OTP verification error:", error);
         },
       }),
@@ -209,12 +201,8 @@ export const createBusinessAuthApi = () => {
 
           return response.data;
         },
-        onSuccess: (data) => {
-          console.log("OTP resend success:", { data });
-          toast.success("OTP resent successfully");
-        },
+        // Login and the verify page show the result; only log here so there's one notification
         onError: (error) => {
-          toast.error("OTP resend failed");
           console.error("OTP resend error:", error);
         },
       }),
