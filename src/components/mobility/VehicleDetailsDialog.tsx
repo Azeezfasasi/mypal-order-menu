@@ -89,6 +89,42 @@ export function VehicleDetailsDialog({ vehicle, onOpenChange, onEditAvailability
             ) : null}
           </div>
 
+          {vehicle.charter?.enabled && (
+            <div className="rounded-lg border border-orange-100 bg-orange-50/50 p-3">
+              <p className="mb-2 text-sm font-medium text-gray-900">Charter pricing</p>
+              {vehicle.charter.durations.filter((d) => d.is_active).length > 0 && (
+                <div className="space-y-1">
+                  <div className="grid grid-cols-3 text-xs text-gray-500">
+                    <span>Duration</span>
+                    <span>Mon–Thu</span>
+                    <span>Fri–Sun</span>
+                  </div>
+                  {vehicle.charter.durations
+                    .filter((d) => d.is_active)
+                    .map((d) => (
+                      <div key={d.id} className="grid grid-cols-3 text-sm text-gray-800">
+                        <span>{d.label}</span>
+                        <span>{d.weekday_price != null ? formatNaira(d.weekday_price) : "—"}</span>
+                        <span>{d.weekend_price != null ? formatNaira(d.weekend_price) : "—"}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+              <p className="mt-2 text-xs text-gray-600">
+                {[
+                  vehicle.charter.weekday_hourly != null && `Hourly ${formatNaira(vehicle.charter.weekday_hourly)} weekday`,
+                  vehicle.charter.weekend_hourly != null && `${formatNaira(vehicle.charter.weekend_hourly)} weekend`,
+                  vehicle.charter.min_hours && `min ${vehicle.charter.min_hours} h`,
+                  vehicle.charter.allow_custom_duration && "custom durations allowed",
+                  vehicle.charter.additional_hour != null && `extra hour ${formatNaira(vehicle.charter.additional_hour)}`,
+                  vehicle.charter.security_deposit != null && `deposit ${formatNaira(vehicle.charter.security_deposit)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+          )}
+
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-2">
             {units.map(({ label, value, tone }) => (
               <div key={label} className={cn("rounded-lg px-3 py-2", tone)}>

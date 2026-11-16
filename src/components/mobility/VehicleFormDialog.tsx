@@ -20,6 +20,14 @@ import {
   type VehicleFeature,
   type VehiclePayload,
 } from "@/types/mobility-types";
+import {
+  CharterPricingSection,
+  charterFromVehicle,
+  emptyCharter,
+  toCharterPayload,
+  validateCharter,
+  type CharterForm,
+} from "./CharterPricingSection";
 
 interface VehicleFormDialogProps {
   open: boolean;
@@ -53,9 +61,31 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, defaultCategory
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [charter, setCharter] = useState<CharterForm>(emptyCharter());
+  // Edits replace the durations list, so only send charter_pricing once the saved one has loaded
+  const [charterReady, setCharterReady] = useState(true);
   const create = MobilityApi.useCreateVehicle();
   const update = MobilityApi.useUpdateVehicle();
   const isEdit = !!vehicle;
+
+  // Inventory rows carry no charter_pricing; the vehicle list does, so look the vehicle up there
+  const needsLookup = open && isEdit && !vehicle?.charter;
+  const { data: vehicleList, isLoading: lookupLoading } = MobilityApi.useVehicles(
+    { category: vehicle?.category ?? defaultCategory, limit: 100 },
+    { enabled: needsLookup }
+  );
+  const savedCharter = vehicle?.charter ?? vehicleList?.items.find((v) => v.id === vehicle?.id)?.charter;
+  useEffect(() => {
+    if (!open || !isEdit) return;
+    const source = savedCharter;
+    if (source) {
+      setCharter(charterFromVehicle(source));
+      setCharterReady(true);
+    } else {
+      setCharter(emptyCharter());
+      setCharterReady(false);
+    }
+  }, [open, isEdit, savedCharter]);
 
   // Local previews for photos not uploaded yet
   const previews = useMemo(() => newFiles.map((file) => URL.createObjectURL(file)), [newFiles]);
@@ -86,6 +116,8 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, defaultCategory
     } else {
       setForm(emptyForm(defaultCategory));
       setImages([]);
+      setCharter(emptyCharter());
+      setCharterReady(true);
     }
   }, [open, vehicle, defaultCategory]);
 
@@ -120,8 +152,18 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, defaultCategory
       toast.error("Available and out-of-service units can't add up to more than the total");
       return;
     }
-    if (!(Number(form.base_price) > 0)) {
+    // With charter pricing the API derives the "from" price, so base price is optional
+    if (!charter.enabled && !(Number(form.base_price) > 0)) {
       toast.error("Enter a base price");
+      return;
+    }
+    if (form.base_price && !(Number(form.base_price) > 0)) {
+      toast.error("Base price must be more than 0");
+      return;
+    }
+    const charterError = validateCharter(charter);
+    if (charterError) {
+      toast.error(charterError);
       return;
     }
     const discount = form.discount_percentage ? Number(form.discount_percentage) : undefined;
@@ -158,7 +200,8 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, defaultCategory
       total_units: total,
       available_units: available,
       out_of_service_units: outOfService,
-      base_price_kobo: toKobo(Number(form.base_price)),
+      base_price_kobo: Number(form.base_price) > 0 ? toKobo(Number(form.base_price)) : undefined,
+      ...(charter.enabled && charterReady ? { charter_pricing: toCharterPayload(charter) } : {}),
       discount_percentage: discount,
       description: form.description.trim() || undefined,
       is_active: form.is_active,
@@ -278,7 +321,7 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, defaultCategory
                 placeholder="Shown on the booking card"
               />
             </Field>
-            <Field label="Base price (₦)">
+            <Field label={charter.enabled ? "Base price (₦, optional with charter pricing)" : "Base price (₦)"}>
               <Input
                 type="number"
                 min={0}
@@ -340,6 +383,17 @@ export function VehicleFormDialog({ open, onOpenChange, vehicle, defaultCategory
               })}
             </div>
           </Field>
+
+          <CharterPricingSection
+            value={charter}
+            onChange={setCharter}
+            lockedOn={isEdit && savedCharter?.enabled === true}
+            loading={isEdit && !charterReady && lookupLoading}
+            disabled={isEdit && !charterReady}
+          />
+          {isEdit && !charterReady && !lookupLoading && (
+            <p className="-mt-3 text-xs text-gray-500">Charter pricing couldn&apos;t be loaded for this vehicle, so it won&apos;t be changed.</p>
+          )}
 
           <Field label="Description (optional)">
             <Textarea

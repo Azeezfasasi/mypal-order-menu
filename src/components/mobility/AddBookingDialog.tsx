@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { addDays, differenceInCalendarDays, format } from "date-fns";
+import { addDays, differenceInCalendarDays, differenceInMinutes, format, isValid, parse } from "date-fns";
 import { Check, Footprints, Globe, Loader2, Phone, Plane, Plus, Smartphone, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { LocationField, type MobilityAddress } from "./LocationField";
@@ -81,6 +81,8 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
   const [time, setTime] = useState("");
   const [returnTime, setReturnTime] = useState("");
   const [preset, setPreset] = useState<MobilityCharterPreset>("HOURS_24");
+  // BE-20: a duration the business defined on the vehicle, or "CUSTOM"
+  const [durationId, setDurationId] = useState("");
   const [endDate, setEndDate] = useState(today);
   const [endTime, setEndTime] = useState("");
   const [notes, setNotes] = useState("");
@@ -100,15 +102,38 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
   const optionalAddOns = selectedVehicle?.add_ons.filter((a) => !a.is_included) ?? [];
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
 
+  // BE-20: a vehicle with charter pricing offers its own durations (and Custom when allowed)
+  const charter = selectedVehicle?.charter?.enabled ? selectedVehicle.charter : undefined;
+  const charterOptions = charter ? charter.durations.filter((d) => d.is_active) : [];
+  const chosenDuration = charterOptions.find((d) => d.id === durationId);
+  const charterCustom = charter ? durationId === "CUSTOM" : preset === "CUSTOM";
+  // Weekend prices apply when the charter starts on a Friday, Saturday or Sunday
+  const startDay = new Date(`${date || today}T00:00:00`).getDay();
+  const isWeekend = startDay === 5 || startDay === 6 || startDay === 0;
+  const durationPrice = (d: { weekday_price?: number; weekend_price?: number }) =>
+    (isWeekend ? d.weekend_price ?? d.weekday_price : d.weekday_price ?? d.weekend_price) ?? 0;
+  // Whole hours from the start to the end of a custom charter (the API rounds up)
+  const customHours = useMemo(() => {
+    const start = parse(`${date} ${time}`, "yyyy-MM-dd hh:mm a", new Date());
+    const end = parse(`${endDate} ${endTime}`, "yyyy-MM-dd hh:mm a", new Date());
+    if (!isValid(start) || !isValid(end)) return undefined;
+    const minutes = differenceInMinutes(end, start);
+    return minutes > 0 ? Math.ceil(minutes / 60) : undefined;
+  }, [date, time, endDate, endTime]);
+
   const charterEndDate =
     preset === "CUSTOM" ? endDate : format(addDays(new Date(date || today), PRESET_DAYS[preset]), "yyyy-MM-dd");
   // Add-ons are charged per day, so charters pay for each day of the hire
   const addOnDays =
     tripType !== "CHARTER"
       ? 1
-      : preset === "CUSTOM"
-        ? Math.max(1, differenceInCalendarDays(new Date(endDate || today), new Date(date || today)))
-        : PRESET_DAYS[preset];
+      : charter && chosenDuration
+        ? Math.max(1, Math.ceil(chosenDuration.hours / 24))
+        : charterCustom
+          ? Math.max(1, differenceInCalendarDays(new Date(endDate || today), new Date(date || today)))
+          : charter
+            ? 1
+            : PRESET_DAYS[preset as Exclude<MobilityCharterPreset, "CUSTOM">];
   const selectedAddOns = useMemo(
     () => addOnIds.map((id) => ({ vehicle_add_on_id: id, days: addOnDays })),
     [addOnIds, addOnDays]
@@ -117,19 +142,28 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
   // Add-ons belong to a vehicle, so they reset when it changes
   useEffect(() => {
     setAddOnIds([]);
+    setDurationId("");
   }, [vehicleId]);
+
+  // Fare for the charter as chosen (BE-20 vehicles are priced for the start date)
+  const charterFareParams = useMemo(() => {
+    if (!charter) return { charter_duration_preset: preset };
+    const start_date = fromInputDate(date);
+    if (durationId === "CUSTOM") return customHours ? { charter_custom_hours: customHours, start_date } : null;
+    return durationId ? { charter_duration_id: durationId, start_date } : null;
+  }, [charter, preset, durationId, date, customHours]);
 
   const farePayload = useMemo(
     () =>
-      vehicleId
+      vehicleId && (tripType !== "CHARTER" || charterFareParams)
         ? {
             vehicle_id: vehicleId,
             trip_type: tripType,
-            ...(tripType === "CHARTER" ? { charter_duration_preset: preset } : {}),
+            ...(tripType === "CHARTER" ? charterFareParams : {}),
             ...(selectedAddOns.length ? { selected_add_ons: selectedAddOns } : {}),
           }
         : null,
-    [vehicleId, tripType, preset, selectedAddOns]
+    [vehicleId, tripType, charterFareParams, selectedAddOns]
   );
   const { data: fare, isFetching: fareLoading, isError: fareError } = MobilityApi.useCalculateFare(
     open ? farePayload : null
@@ -155,6 +189,7 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
     setTime("");
     setReturnTime("");
     setPreset("HOURS_24");
+    setDurationId("");
     setEndDate(today);
     setEndTime("");
     setNotes("");
@@ -205,8 +240,16 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
       toast.error("Choose the return time");
       return;
     }
-    if (tripType === "CHARTER" && preset === "CUSTOM" && (!endDate || !endTime || endDate < date)) {
+    if (tripType === "CHARTER" && charter && !durationId) {
+      toast.error("Select a charter duration");
+      return;
+    }
+    if (tripType === "CHARTER" && charterCustom && (!endDate || !endTime || endDate < date || (charter && !customHours))) {
       toast.error("Choose an end date and time after the start");
+      return;
+    }
+    if (tripType === "CHARTER" && charter && charterCustom && charter.min_hours && (customHours ?? 0) < charter.min_hours) {
+      toast.error(`Minimum charter booking for this vehicle is ${charter.min_hours} hours`);
       return;
     }
 
@@ -229,7 +272,17 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
       selected_add_ons: selectedAddOns.length ? selectedAddOns : undefined,
       amount_kobo: usingCustom && customNaira !== undefined ? Math.round(customNaira * 100) : undefined,
       notes: notes.trim() || undefined,
-      ...(tripType === "CHARTER"
+      ...(tripType === "CHARTER" && charter
+        ? durationId === "CUSTOM"
+          ? {
+              charter_duration_preset: "CUSTOM" as const,
+              start_date: fromInputDate(date),
+              start_time: time,
+              end_date: fromInputDate(endDate),
+              end_time: endTime,
+            }
+          : { charter_duration_id: durationId, start_date: fromInputDate(date), start_time: time }
+        : tripType === "CHARTER"
         ? {
             charter_duration_preset: preset,
             start_date: fromInputDate(date),
@@ -377,7 +430,7 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
             <LocationField value={dropoff} onChange={setDropoff} placeholder="Search address or location" />
           </Field>
 
-          {tripType === "CHARTER" && (
+          {tripType === "CHARTER" && !charter && (
             <Field label="Charter duration">
               <div className="flex flex-wrap gap-2">
                 {(Object.keys(CHARTER_PRESET_LABELS) as MobilityCharterPreset[]).map((p) => (
@@ -422,6 +475,46 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
             </Field>
           </div>
 
+          {tripType === "CHARTER" && charter && (
+            <Field label="Charter duration">
+              {charterOptions.length === 0 && !charter.allow_custom_duration ? (
+                <p className="text-sm text-gray-500">This vehicle has no charter durations yet. Add them in Edit vehicle.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {charterOptions.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setDurationId(d.id)}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-sm",
+                        durationId === d.id ? "border-orange-400 bg-orange-50 text-orange-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                      )}
+                    >
+                      {d.label} · {formatNaira(durationPrice(d))}
+                    </button>
+                  ))}
+                  {charter.allow_custom_duration && (
+                    <button
+                      type="button"
+                      onClick={() => setDurationId("CUSTOM")}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-sm",
+                        durationId === "CUSTOM" ? "border-orange-400 bg-orange-50 text-orange-700" : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                      )}
+                    >
+                      Custom{charter.min_hours ? ` (min ${charter.min_hours} h)` : ""}
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="text-xs text-gray-500">
+                {isWeekend ? "Weekend prices (Fri–Sun)" : "Weekday prices (Mon–Thu)"} for the start date
+                {charter.security_deposit ? ` · refundable deposit ${formatNaira(charter.security_deposit)}` : ""}
+              </p>
+            </Field>
+          )}
+
           {tripType === "ROUND_TRIP" && (
             <div className="grid grid-cols-3 gap-4 md:grid-cols-1">
               <Field label="Return time">
@@ -430,7 +523,7 @@ export function AddBookingDialog({ open, onOpenChange, defaultCategory }: AddBoo
             </div>
           )}
 
-          {tripType === "CHARTER" && preset === "CUSTOM" && (
+          {tripType === "CHARTER" && charterCustom && (
             <div className="grid grid-cols-3 gap-4 md:grid-cols-1">
               <div />
               <Field label="End date">

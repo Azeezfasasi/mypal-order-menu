@@ -45,6 +45,14 @@ export const vehicleAvailability = (vehicle: MobilityVehicle): Availability => {
 export const discountedPrice = (vehicle: MobilityVehicle) =>
   vehicle.discount_percentage ? vehicle.base_price * (1 - vehicle.discount_percentage / 100) : vehicle.base_price;
 
+/** "Charter from ₦X · N durations" for vehicles with charter pricing (BE-20) */
+export const charterSummary = (vehicle: MobilityVehicle) => {
+  if (!vehicle.charter?.enabled) return undefined;
+  const count = vehicle.charter.durations.filter((d) => d.is_active).length;
+  const from = vehicle.charter.starting_price ? ` from ${formatNaira(vehicle.charter.starting_price)}` : "";
+  return `Charter${from} · ${count} duration${count === 1 ? "" : "s"}`;
+};
+
 interface VehicleCardProps {
   vehicle: MobilityVehicle;
   isMostBooked: boolean;
@@ -134,6 +142,7 @@ export function VehicleCard({
         <p className="text-xs text-gray-500">
           {availableUnits(vehicle)} of {vehicle.total_units} available · {vehicle.plate_number}
         </p>
+        {charterSummary(vehicle) && <p className="mt-0.5 truncate text-xs text-orange-700">{charterSummary(vehicle)}</p>}
 
         {specs.length > 0 && (
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">

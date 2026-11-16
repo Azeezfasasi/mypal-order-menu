@@ -102,6 +102,52 @@ export interface MobilityVehicle {
   is_active: boolean;
   out_of_service_reason?: string;
   add_ons: MobilityVehicleAddOn[];
+  /** Business-managed charter pricing (BE-20). Absent on inventory rows. */
+  charter?: CharterPricing;
+}
+
+/** A charter length the business offers on one vehicle (BE-20). Prices in naira. */
+export interface CharterDuration {
+  id: string;
+  label: string;
+  hours: number;
+  weekday_price?: number;
+  weekend_price?: number;
+  is_active: boolean;
+  sort_order: number;
+}
+
+/** Charter pricing on a vehicle (BE-20). Money in naira. */
+export interface CharterPricing {
+  enabled: boolean;
+  weekday_hourly?: number;
+  weekend_hourly?: number;
+  min_hours?: number;
+  allow_custom_duration: boolean;
+  additional_hour?: number;
+  security_deposit?: number;
+  /** "From" price the API derives */
+  starting_price?: number;
+  durations: CharterDuration[];
+}
+
+/** charter_pricing as the API takes it (kobo) */
+export interface CharterPricingPayload {
+  weekday_hourly_kobo?: number;
+  weekend_hourly_kobo?: number;
+  min_hours?: number;
+  allow_custom_duration?: boolean;
+  additional_hour_kobo?: number;
+  security_deposit_kobo?: number;
+  durations?: {
+    id?: string;
+    label: string;
+    hours: number;
+    weekday_price_kobo?: number;
+    weekend_price_kobo?: number;
+    is_active?: boolean;
+    sort_order?: number;
+  }[];
 }
 
 export interface MobilityVehicleAddOn {
@@ -256,10 +302,12 @@ export interface VehiclePayload {
   total_units: number;
   available_units: number;
   out_of_service_units?: number;
-  base_price_kobo: number;
+  /** Optional when charter_pricing is sent */
+  base_price_kobo?: number;
   discount_percentage?: number;
   description?: string;
   is_active?: boolean;
+  charter_pricing?: CharterPricingPayload;
 }
 
 export interface VehicleAvailabilityPayload {
@@ -301,6 +349,8 @@ export interface CreateMobilityBookingPayload {
   return_time?: string;
   duration_hours?: number;
   charter_duration_preset?: MobilityCharterPreset;
+  /** A duration the business defined on the vehicle (BE-20) */
+  charter_duration_id?: string;
   start_date?: string;
   start_time?: string;
   end_date?: string;
@@ -317,6 +367,10 @@ export interface CalculateFarePayload {
   vehicle_id: string;
   trip_type: MobilityTripType;
   charter_duration_preset?: MobilityCharterPreset;
+  /** BE-20: a vehicle duration, or custom hours, priced for the start date (DD-MM-YYYY) */
+  charter_duration_id?: string;
+  charter_custom_hours?: number;
+  start_date?: string;
   selected_add_ons?: BookingAddOnPayload[];
 }
 
