@@ -14,8 +14,8 @@ import { processBusinessAuth } from "@/lib/auth-flow-utils";
 import { BusinessAuthApi } from "@/services/api/auth-api";
 import { useAuthStore } from "@/stores/auth-store";
 
-/** Seconds before the code can be sent again: enough for an email to arrive, short enough not to strand anyone */
-const RESEND_AFTER_SECONDS = 30;
+/** Seconds before the code can be sent again. The API allows one code per minute per email (BE-30). */
+const RESEND_AFTER_SECONDS = 60;
 
 export default function VerifyForm() {
   const router = useRouter();
@@ -64,8 +64,8 @@ export default function VerifyForm() {
           });
         },
         onError: (error) => {
-          // Let them try again straight away
-          setTimeLeft(0);
+          // Too soon for another code (429): wait out the countdown again. Anything else: try again now.
+          setTimeLeft(error.response?.status === 429 ? RESEND_AFTER_SECONDS : 0);
           toast.error("We couldn't send a new code", {
             description:
               error.response?.data?.message || "Please try again in a moment.",
@@ -150,6 +150,8 @@ export default function VerifyForm() {
           router.push('/delegate');
         },
         onError: (error) => {
+          // After 5 wrong codes the API drops the code (429); clear the boxes for the new one
+          if (error.response?.status === 429) setOtp(Array(4).fill(""));
           toast.error("Verification failed", {
             description: error.response?.data?.message || "Please try again",
           });
