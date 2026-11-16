@@ -4,6 +4,7 @@ import { useSafeMutation } from "@/hooks/useEnhancedMutation";
 import type { BaseApiResponse } from "@/types/api";
 import type {
   CalculateFarePayload,
+  CharterPricing,
   CreateMobilityBookingPayload,
   DriverPayload,
   MobilityBooking,
@@ -136,6 +137,34 @@ const normalizeStatus = (value: unknown): MobilityBookingStatus => {
   return "PENDING_PAYMENT";
 };
 
+/** charter_pricing (kobo) → naira; undefined when the API sent none */
+const normalizeCharter = (value: unknown): CharterPricing | undefined => {
+  const raw = asRecord(value);
+  if (!raw) return undefined;
+  const durations = Array.isArray(raw.durations) ? (raw.durations as RawRecord[]) : [];
+  return {
+    enabled: raw.enabled === true,
+    weekday_hourly: money(raw, "weekday_hourly"),
+    weekend_hourly: money(raw, "weekend_hourly"),
+    min_hours: optNumber(raw.min_hours),
+    allow_custom_duration: raw.allow_custom_duration === true,
+    additional_hour: money(raw, "additional_hour"),
+    security_deposit: money(raw, "security_deposit"),
+    starting_price: money(raw, "starting_price"),
+    durations: durations
+      .map((d, i) => ({
+        id: String(d.id ?? ""),
+        label: str(d.label) ?? `${toNumber(d.hours)} hours`,
+        hours: toNumber(d.hours),
+        weekday_price: money(d, "weekday_price"),
+        weekend_price: money(d, "weekend_price"),
+        is_active: d.is_active !== false,
+        sort_order: optNumber(d.sort_order) ?? i,
+      }))
+      .sort((a, b) => a.sort_order - b.sort_order),
+  };
+};
+
 export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
   // Inventory rows may wrap the vehicle as `vehicle` alongside the unit counts
   const vehicle = asRecord(raw.vehicle) ?? raw;
@@ -179,6 +208,7 @@ export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
             is_included: addOn.is_included === true,
           }))
       : [],
+    charter: normalizeCharter(get(raw, "charter_pricing") ?? get(vehicle, "charter_pricing")),
   };
 };
 
