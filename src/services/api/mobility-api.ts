@@ -4,6 +4,7 @@ import { useSafeMutation } from "@/hooks/useEnhancedMutation";
 import type { BaseApiResponse } from "@/types/api";
 import type {
   CalculateFarePayload,
+  CharterPricing,
   CreateMobilityBookingPayload,
   DriverPayload,
   MobilityBooking,
@@ -62,6 +63,17 @@ const get = (raw: RawRecord | undefined, ...keys: string[]): unknown => {
 
 const asRecord = (value: unknown): RawRecord | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as RawRecord) : undefined;
+
+/** The API stores accessories as a list; older records may hold a single comma-separated string */
+const toAccessories = (value: unknown): string[] | undefined => {
+  const items = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : typeof value === "string"
+      ? value.split(/[\n,]/)
+      : [];
+  const list = items.map((item) => item.trim()).filter(Boolean);
+  return list.length ? list : undefined;
+};
 
 const str = (value: unknown): string | undefined =>
   typeof value === "string" || typeof value === "number" ? String(value) : undefined;
@@ -136,6 +148,34 @@ const normalizeStatus = (value: unknown): MobilityBookingStatus => {
   return "PENDING_PAYMENT";
 };
 
+/** charter_pricing (kobo) → naira; undefined when the API sent none */
+const normalizeCharter = (value: unknown): CharterPricing | undefined => {
+  const raw = asRecord(value);
+  if (!raw) return undefined;
+  const durations = Array.isArray(raw.durations) ? (raw.durations as RawRecord[]) : [];
+  return {
+    enabled: raw.enabled === true,
+    weekday_hourly: money(raw, "weekday_hourly"),
+    weekend_hourly: money(raw, "weekend_hourly"),
+    min_hours: optNumber(raw.min_hours),
+    allow_custom_duration: raw.allow_custom_duration === true,
+    additional_hour: money(raw, "additional_hour"),
+    security_deposit: money(raw, "security_deposit"),
+    starting_price: money(raw, "starting_price"),
+    durations: durations
+      .map((d, i) => ({
+        id: String(d.id ?? ""),
+        label: str(d.label) ?? `${toNumber(d.hours)} hours`,
+        hours: toNumber(d.hours),
+        weekday_price: money(d, "weekday_price"),
+        weekend_price: money(d, "weekend_price"),
+        is_active: d.is_active !== false,
+        sort_order: optNumber(d.sort_order) ?? i,
+      }))
+      .sort((a, b) => a.sort_order - b.sort_order),
+  };
+};
+
 export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
   // Inventory rows may wrap the vehicle as `vehicle` alongside the unit counts
   const vehicle = asRecord(raw.vehicle) ?? raw;
@@ -154,6 +194,17 @@ export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
     gallery_images: Array.isArray(images)
       ? images.filter((url): url is string => typeof url === "string")
       : [],
+    color: str(get(vehicle, "color")),
+    doors: optNumber(get(vehicle, "doors")),
+    drivetrain: str(get(vehicle, "drivetrain")),
+    engine: str(get(vehicle, "engine")),
+    luggage_capacity: optNumber(get(vehicle, "luggage_capacity")),
+    window_tint: str(get(vehicle, "window_tint")),
+    child_seat_available:
+      get(vehicle, "child_seat_available") === true ||
+      String(get(vehicle, "child_seat_available")).toLowerCase() === "true",
+    accessories: toAccessories(get(vehicle, "accessories")),
+    notes: str(get(vehicle, "notes")),
     total_units: toNumber(get(raw, "total_units") ?? get(vehicle, "total_units")),
     available_units: toNumber(get(raw, "available_units", "available") ?? get(vehicle, "available_units")),
     out_of_service_units: toNumber(
@@ -161,6 +212,8 @@ export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
         get(vehicle, "out_of_service_units")
     ),
     booked_units: optNumber(get(raw, "booked_units", "booked", "in_use_units")),
+    available_in_period: optNumber(get(raw, "available_in_period")),
+    booked_in_period: optNumber(get(raw, "booked_in_period")),
     base_price: money(raw, "base_price", "price") ?? money(vehicle, "base_price", "price") ?? 0,
     discount_percentage: optNumber(get(vehicle, "discount_percentage")),
     description: str(get(vehicle, "description")),
@@ -177,6 +230,7 @@ export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
             is_included: addOn.is_included === true,
           }))
       : [],
+    charter: normalizeCharter(get(raw, "charter_pricing") ?? get(vehicle, "charter_pricing")),
   };
 };
 
@@ -259,6 +313,7 @@ export const normalizeBooking = (raw: RawRecord): MobilityBooking => {
       money(fare, "total", "final_amount", "collected_amount") ??
       0,
     base_fare: money(fare, "base_fare", "vehicle_fare", "base_price"),
+    original_fare: money(raw, "fare_override_original"),
     vat: money(fare, "vat", "vat_amount"),
     discount: money(fare, "discount", "discount_amount"),
     add_ons: Array.isArray(addOns) ? (addOns as RawRecord[]).map(normalizeAddOn) : [],
@@ -304,6 +359,16 @@ function normalizePaged<T>(
   };
 }
 
+const inventoryPeriod = (value: unknown): { from: string; to: string } | undefined => {
+  const raw = asRecord(value);
+  const rows = get(raw, "data", "items", "vehicles", "inventory", "rows");
+  const first = Array.isArray(rows) ? asRecord(rows[0]) : undefined;
+  const period = asRecord(get(first, "period"));
+  const from = str(get(period, "from"));
+  const to = str(get(period, "to"));
+  return from && to ? { from, to } : undefined;
+};
+
 const normalizeInventory = (
   value: unknown,
   fallback: { page: number; limit: number }
@@ -320,6 +385,8 @@ const normalizeInventory = (
       pending_assignment: toNumber(get(metrics, "pending_assignment", "pending_assignments", "pending")),
     },
     vehicles: list.items,
+    // Each row carries the same { from, to } when a period was sent
+    period: inventoryPeriod(value),
     total: list.total,
     page: list.page,
     limit: list.limit,
@@ -348,8 +415,8 @@ const createMobilityApi = () => {
   };
 
   return {
-    useStats: (category?: MobilityCategory) => {
-      const params = removeEmptyParams({ category });
+    useStats: (category?: MobilityCategory, period: { period?: string; from_date?: string; to_date?: string } = {}) => {
+      const params = removeEmptyParams({ category, ...period });
       return useQuery<MobilityStats>({
         queryKey: MOBILITY_QUERY_KEYS.stats(params),
         queryFn: async () => {

@@ -147,21 +147,16 @@ export default function LoginForm() {
         // Use structured messaging with frontend context and backend details
         toast.promise(resendOtpMutation(business.email), {
           loading: "Sending verification code...",
-          success: (data) => {
-            return {
-              message: authFlow.message,
-              description:
-                data.data.message ||
-                "OTP sent to your email. Please check your inbox.",
-            };
-          },
-          error: (error) => {
-            console.error("Failed to send OTP:", error);
-            return {
-              message: "Failed to send verification code",
-              description: error.message || "Please try again.",
-            };
-          },
+          success: () => ({
+            message: authFlow.message,
+            description: `We've emailed a 4-digit code to ${business.email}. Check your spam or junk folder if it isn't in your inbox.`,
+          }),
+          error: (error) => ({
+            message: "We couldn't send your verification code",
+            description:
+              error?.response?.data?.message ||
+              "Use Resend code on the next page to try again.",
+          }),
         });
 
       } catch (error) {

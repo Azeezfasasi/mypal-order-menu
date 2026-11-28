@@ -87,10 +87,24 @@ export interface MobilityVehicle {
   seat_count?: number;
   features: VehicleFeature[];
   gallery_images: string[];
+  color?: string;
+  doors?: number;
+  drivetrain?: string;
+  engine?: string;
+  luggage_capacity?: number;
+  window_tint?: string;
+  child_seat_available: boolean;
+  /** Up to 20 items, each up to 60 characters */
+  accessories?: string[];
+  notes?: string;
   total_units: number;
   available_units: number;
   out_of_service_units: number;
   booked_units?: number;
+  /** Inventory with a period (BE-22): free units on the busiest day of the range */
+  available_in_period?: number;
+  /** Inventory with a period (BE-22): units booked on that day */
+  booked_in_period?: number;
   /** Naira (converted from base_price_kobo) */
   base_price: number;
   discount_percentage?: number;
@@ -98,6 +112,52 @@ export interface MobilityVehicle {
   is_active: boolean;
   out_of_service_reason?: string;
   add_ons: MobilityVehicleAddOn[];
+  /** Business-managed charter pricing (BE-20). Absent on inventory rows. */
+  charter?: CharterPricing;
+}
+
+/** A charter length the business offers on one vehicle (BE-20). Prices in naira. */
+export interface CharterDuration {
+  id: string;
+  label: string;
+  hours: number;
+  weekday_price?: number;
+  weekend_price?: number;
+  is_active: boolean;
+  sort_order: number;
+}
+
+/** Charter pricing on a vehicle (BE-20). Money in naira. */
+export interface CharterPricing {
+  enabled: boolean;
+  weekday_hourly?: number;
+  weekend_hourly?: number;
+  min_hours?: number;
+  allow_custom_duration: boolean;
+  additional_hour?: number;
+  security_deposit?: number;
+  /** "From" price the API derives */
+  starting_price?: number;
+  durations: CharterDuration[];
+}
+
+/** charter_pricing as the API takes it (kobo) */
+export interface CharterPricingPayload {
+  weekday_hourly_kobo?: number;
+  weekend_hourly_kobo?: number;
+  min_hours?: number;
+  allow_custom_duration?: boolean;
+  additional_hour_kobo?: number;
+  security_deposit_kobo?: number;
+  durations?: {
+    id?: string;
+    label: string;
+    hours: number;
+    weekday_price_kobo?: number;
+    weekend_price_kobo?: number;
+    is_active?: boolean;
+    sort_order?: number;
+  }[];
 }
 
 export interface MobilityVehicleAddOn {
@@ -154,6 +214,8 @@ export interface MobilityBooking {
   /** Naira */
   amount: number;
   base_fare?: number;
+  /** Set when the business agreed a custom price: the fare the vehicle would have charged (BE-23) */
+  original_fare?: number;
   vat?: number;
   discount?: number;
   add_ons: MobilityBookingAddOn[];
@@ -180,6 +242,8 @@ export interface MobilityInventoryMetrics {
 export interface MobilityInventory {
   metrics: MobilityInventoryMetrics;
   vehicles: MobilityVehicle[];
+  /** The date range the rows are for (YYYY-MM-DD), when a period was sent */
+  period?: { from: string; to: string };
   total: number;
   page: number;
   limit: number;
@@ -207,7 +271,9 @@ export interface MobilityBookingParams {
   trip_type?: MobilityTripType;
   status?: MobilityBookingStatus;
   search?: string;
-  /** DD-MM-YYYY */
+  /** today | 3day | weekly | custom (BE-22) */
+  period?: string;
+  /** DD-MM-YYYY, with period=custom */
   from_date?: string;
   to_date?: string;
   page?: number;
@@ -224,8 +290,11 @@ export interface MobilityVehicleParams {
 
 export interface MobilityInventoryParams {
   category?: MobilityCategory;
-  /** today | 3-day | weekly | YYYY-MM-DD */
+  /** today | 3day | weekly | custom (BE-22) */
   period?: string;
+  /** DD-MM-YYYY, with period=custom */
+  from_date?: string;
+  to_date?: string;
   page?: number;
   limit?: number;
 }
@@ -240,13 +309,25 @@ export interface VehiclePayload {
   seat_count: number;
   features?: VehicleFeature[];
   gallery_images?: string[];
+  color?: string;
+  doors?: number;
+  drivetrain?: string;
+  engine?: string;
+  luggage_capacity?: number;
+  window_tint?: string;
+  child_seat_available?: boolean;
+  /** Up to 20 items, each up to 60 characters; null clears the saved list (an empty list is ignored) */
+  accessories?: string[] | null;
+  notes?: string;
   total_units: number;
   available_units: number;
   out_of_service_units?: number;
-  base_price_kobo: number;
+  /** Optional when charter_pricing is sent */
+  base_price_kobo?: number;
   discount_percentage?: number;
   description?: string;
   is_active?: boolean;
+  charter_pricing?: CharterPricingPayload;
 }
 
 export interface VehicleAvailabilityPayload {
@@ -288,6 +369,8 @@ export interface CreateMobilityBookingPayload {
   return_time?: string;
   duration_hours?: number;
   charter_duration_preset?: MobilityCharterPreset;
+  /** A duration the business defined on the vehicle (BE-20) */
+  charter_duration_id?: string;
   start_date?: string;
   start_time?: string;
   end_date?: string;
@@ -296,12 +379,18 @@ export interface CreateMobilityBookingPayload {
   dropoff_location?: LocationPayload;
   selected_add_ons?: BookingAddOnPayload[];
   notes?: string;
+  /** Agreed price that replaces the vehicle fare (BE-23). Not allowed on MYPAL_APP bookings. */
+  amount_kobo?: number;
 }
 
 export interface CalculateFarePayload {
   vehicle_id: string;
   trip_type: MobilityTripType;
   charter_duration_preset?: MobilityCharterPreset;
+  /** BE-20: a vehicle duration, or custom hours, priced for the start date (DD-MM-YYYY) */
+  charter_duration_id?: string;
+  charter_custom_hours?: number;
+  start_date?: string;
   selected_add_ons?: BookingAddOnPayload[];
 }
 

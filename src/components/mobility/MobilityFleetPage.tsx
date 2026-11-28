@@ -24,7 +24,7 @@ import { MobilityPagination } from "./MobilityPagination";
 import { VehicleCard } from "./VehicleCard";
 import { VehicleDetailsDialog } from "./VehicleDetailsDialog";
 import { VehicleFormDialog } from "./VehicleFormDialog";
-import { bookedUnits } from "./mobility-utils";
+import { bookedUnits, periodParams, type PeriodParams } from "./mobility-utils";
 import { useMobilityCategory } from "./use-mobility-category";
 
 const PAGE_SIZE = 20;
@@ -46,16 +46,45 @@ export default function MobilityFleetPage() {
   const [addBookingOpen, setAddBookingOpen] = useState(false);
   const updateAvailability = MobilityApi.useUpdateAvailability();
 
+  // BE-22: today, or the picked day as a one-day custom range
+  const dayPeriod: PeriodParams = isToday(day) ? { period: "today" } : periodParams("custom", { from: day, to: day });
   const { data, isLoading, isFetching } = MobilityApi.useInventory(
     {
       category,
-      period: isToday(day) ? "today" : format(day, "yyyy-MM-dd"),
+      ...dayPeriod,
       page,
       limit: PAGE_SIZE,
     },
     { refetchInterval: LIVE_REFRESH_MS }
   );
-  const { data: stats } = MobilityApi.useStats(category);
+  const { data: stats } = MobilityApi.useStats(category, dayPeriod);
+  // Inventory rows leave out seats, description, charter pricing (BE-20) and more, which the vehicle
+  // list has. Merge them so the cards, details and Edit vehicle get the whole vehicle.
+  const { data: vehicleList } = MobilityApi.useVehicles({ category, limit: 100 });
+  const fullById = useMemo(() => new Map((vehicleList?.items ?? []).map((v) => [v.id, v] as const)), [vehicleList]);
+  const rows = useMemo(
+    () =>
+      (data?.vehicles ?? []).map((row) => {
+        const full = fullById.get(row.id);
+        if (!full) return row;
+        // Inventory rows own only the live / per-day counts. Their missing fields come through as empty values
+        // (no photos, no features, no child seat), so never let them overwrite the full vehicle.
+        return {
+          ...full,
+          total_units: row.total_units,
+          available_units: row.available_units,
+          out_of_service_units: row.out_of_service_units,
+          booked_units: row.booked_units,
+          available_in_period: row.available_in_period,
+          booked_in_period: row.booked_in_period,
+          is_active: row.is_active,
+          // Inventory rows don't include the reason, so keep the vehicle's own
+          out_of_service_reason: row.out_of_service_reason ?? full.out_of_service_reason,
+          charter: row.charter ?? full.charter,
+        };
+      }),
+    [data, fullById]
+  );
 
   useEffect(() => {
     setPage(1);
@@ -67,24 +96,24 @@ export default function MobilityFleetPage() {
   }, [day]);
 
   const services = useMemo(
-    () => [...new Set((data?.vehicles ?? []).map((v) => v.vehicle_class).filter(Boolean))].sort(),
-    [data]
+    () => [...new Set(rows.map((v) => v.vehicle_class).filter(Boolean))].sort(),
+    [rows]
   );
 
   // The inventory endpoint has no search or class filter, so both apply to the loaded page
   const vehicles = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (data?.vehicles ?? []).filter(
+    return rows.filter(
       (v) =>
         (service === ALL_SERVICES || v.vehicle_class === service) &&
         (!q || [v.make, v.model, v.vehicle_class, v.plate_number].some((field) => field.toLowerCase().includes(q)))
     );
-  }, [data, search, service]);
+  }, [rows, search, service]);
 
   const mostBookedId = useMemo(() => {
-    const top = [...(data?.vehicles ?? [])].sort((a, b) => bookedUnits(b) - bookedUnits(a))[0];
+    const top = [...rows].sort((a, b) => bookedUnits(b) - bookedUnits(a))[0];
     return top && bookedUnits(top) > 0 ? top.id : undefined;
-  }, [data]);
+  }, [rows]);
 
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
 
@@ -247,7 +276,7 @@ export default function MobilityFleetPage() {
       )}
 
       <VehicleDetailsDialog
-        vehicle={viewing && (data?.vehicles.find((v) => v.id === viewing.id) ?? viewing)}
+        vehicle={viewing && (rows.find((v) => v.id === viewing.id) ?? viewing)}
         onOpenChange={(open) => !open && setViewing(null)}
         onEditAvailability={(vehicle) => {
           setViewing(null);
