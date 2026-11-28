@@ -87,6 +87,16 @@ export interface MobilityVehicle {
   seat_count?: number;
   features: VehicleFeature[];
   gallery_images: string[];
+  color?: string;
+  doors?: number;
+  drivetrain?: string;
+  engine?: string;
+  luggage_capacity?: number;
+  window_tint?: string;
+  child_seat_available: boolean;
+  /** Up to 20 items, each up to 60 characters */
+  accessories?: string[];
+  notes?: string;
   total_units: number;
   available_units: number;
   out_of_service_units: number;
@@ -299,6 +309,16 @@ export interface VehiclePayload {
   seat_count: number;
   features?: VehicleFeature[];
   gallery_images?: string[];
+  color?: string;
+  doors?: number;
+  drivetrain?: string;
+  engine?: string;
+  luggage_capacity?: number;
+  window_tint?: string;
+  child_seat_available?: boolean;
+  /** Up to 20 items, each up to 60 characters; null clears the saved list (an empty list is ignored) */
+  accessories?: string[] | null;
+  notes?: string;
   total_units: number;
   available_units: number;
   out_of_service_units?: number;

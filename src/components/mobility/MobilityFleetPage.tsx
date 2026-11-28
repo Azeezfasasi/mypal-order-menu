@@ -67,9 +67,21 @@ export default function MobilityFleetPage() {
       (data?.vehicles ?? []).map((row) => {
         const full = fullById.get(row.id);
         if (!full) return row;
-        // Keep the inventory row's own (per-day) unit counts; fill everything it lacks from the full vehicle
-        const defined = Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined && value !== ""));
-        return { ...full, ...defined, charter: row.charter ?? full.charter };
+        // Inventory rows own only the live / per-day counts. Their missing fields come through as empty values
+        // (no photos, no features, no child seat), so never let them overwrite the full vehicle.
+        return {
+          ...full,
+          total_units: row.total_units,
+          available_units: row.available_units,
+          out_of_service_units: row.out_of_service_units,
+          booked_units: row.booked_units,
+          available_in_period: row.available_in_period,
+          booked_in_period: row.booked_in_period,
+          is_active: row.is_active,
+          // Inventory rows don't include the reason, so keep the vehicle's own
+          out_of_service_reason: row.out_of_service_reason ?? full.out_of_service_reason,
+          charter: row.charter ?? full.charter,
+        };
       }),
     [data, fullById]
   );

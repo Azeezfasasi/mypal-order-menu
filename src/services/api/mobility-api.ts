@@ -64,6 +64,17 @@ const get = (raw: RawRecord | undefined, ...keys: string[]): unknown => {
 const asRecord = (value: unknown): RawRecord | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as RawRecord) : undefined;
 
+/** The API stores accessories as a list; older records may hold a single comma-separated string */
+const toAccessories = (value: unknown): string[] | undefined => {
+  const items = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : typeof value === "string"
+      ? value.split(/[\n,]/)
+      : [];
+  const list = items.map((item) => item.trim()).filter(Boolean);
+  return list.length ? list : undefined;
+};
+
 const str = (value: unknown): string | undefined =>
   typeof value === "string" || typeof value === "number" ? String(value) : undefined;
 
@@ -183,6 +194,17 @@ export const normalizeVehicle = (raw: RawRecord): MobilityVehicle => {
     gallery_images: Array.isArray(images)
       ? images.filter((url): url is string => typeof url === "string")
       : [],
+    color: str(get(vehicle, "color")),
+    doors: optNumber(get(vehicle, "doors")),
+    drivetrain: str(get(vehicle, "drivetrain")),
+    engine: str(get(vehicle, "engine")),
+    luggage_capacity: optNumber(get(vehicle, "luggage_capacity")),
+    window_tint: str(get(vehicle, "window_tint")),
+    child_seat_available:
+      get(vehicle, "child_seat_available") === true ||
+      String(get(vehicle, "child_seat_available")).toLowerCase() === "true",
+    accessories: toAccessories(get(vehicle, "accessories")),
+    notes: str(get(vehicle, "notes")),
     total_units: toNumber(get(raw, "total_units") ?? get(vehicle, "total_units")),
     available_units: toNumber(get(raw, "available_units", "available") ?? get(vehicle, "available_units")),
     out_of_service_units: toNumber(
