@@ -378,3 +378,9 @@ export const BOAT_CRUISE_QUERY_KEYS = {
   listingDay: (id: string, date: string) => [...BOAT_CRUISE_QUERY_KEYS.all, "listing-day", id, date] as const,
   travelAgencies: () => [...BOAT_CRUISE_QUERY_KEYS.all, "travel-agencies"] as const,
 };
+
+/** Experience Rewards receipt uploads (FE-56) */
+export const EXPERIENCE_REWARD_QUERY_KEYS = {
+  all: ["experience-rewards"] as const,
+  receiptRequests: (page: number) => [...EXPERIENCE_REWARD_QUERY_KEYS.all, "receipt-requests", page] as const,
+};

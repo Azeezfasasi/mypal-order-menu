@@ -13,6 +13,7 @@ import BeachHousesDayView from "@/components/beach-houses/BeachHousesDayView";
 import BoatDayView from "@/components/boat-cruises/BoatDayView";
 import EventPromoterDashboard from "@/components/promoter/EventPromoterDashboard";
 import { isBoatCruiseBusiness } from "@/types/boat-cruise-types";
+import { BuffetDashboardCard } from "@/components/experience-rewards/BuffetDashboardCard";
 
 // Every business category this dashboard currently knows how to route to.
 // Shown to the user when their account matches none of them.
@@ -27,6 +28,7 @@ const SUPPORTED_CATEGORIES = [
   "Beach Houses",
   "Boat and Yacht cruises",
   "Event Promoters",
+  "Buffet services",
 ];
 
 export default function DashboardPage() {
@@ -59,10 +61,12 @@ export default function DashboardPage() {
   const isBeachHouses = categoryType === "beach houses" || categoryName === "beach houses";
   const isBoatCruises = isBoatCruiseBusiness(business?.category?.business_type ?? business?.category?.name);
   const isEventPromoter = categoryType === "event promoters" || categoryName === "event promoters";
+  // Buffet has no operations dashboard yet; it gets the Experience Rewards card (FE-56)
+  const isBuffet = categoryType.includes("buffet") || categoryName.includes("buffet");
   const canAccessOrders = isIconicDelicacy || isMainstream;
 
   // No known section matches this account's category at all
-  const isUnauthorized = !canAccessOrders && !isHotelExperience && !isShortlet && !isFineDining && !isMobility && !isBeachHouses && !isBoatCruises && !isEventPromoter;
+  const isUnauthorized = !canAccessOrders && !isHotelExperience && !isShortlet && !isFineDining && !isMobility && !isBeachHouses && !isBoatCruises && !isEventPromoter && !isBuffet;
 
   return (
     <>
@@ -133,6 +137,8 @@ export default function DashboardPage() {
       {isBoatCruises && <BoatDayView />}
 
       {isEventPromoter && <EventPromoterDashboard />}
+
+      {isBuffet && <BuffetDashboardCard />}
     </>
   )
 }

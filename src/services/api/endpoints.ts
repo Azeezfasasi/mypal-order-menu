@@ -751,4 +751,10 @@ export const ENDPOINTS = {
   PROMOTER_DASHBOARD: {
     GET_OVERVIEW: "/events/promoter/dashboard-overview",
   },
+
+  // Experience Rewards: waiters upload the customer's receipt (FE-56, BE-50). Needs manage.orders.
+  EXPERIENCE_REWARDS: {
+    RECEIPT_REQUESTS: "/business/experience-rewards/receipt-requests",
+    RECEIPT_UPLOAD: (id: string) => `/business/experience-rewards/receipt-requests/${id}/receipt`,
+  },
 } as const;
