@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   ChevronLeft,
   ChevronRight,
+  Gift,
   HelpCircle,
   LayoutDashboard,
   ShoppingCart,
@@ -90,6 +91,17 @@ export default function DashboardSidebar({
             href: "/table-management",
             icon: UtensilsCrossed,
           }
+        ]
+      : []
+    ),
+    // Waiters upload the customer's dining receipt for an experience reward (FE-56)
+    ...(selectedBusinessType === BusinessCategoryType.FINEDINING || selectedBusinessType === BusinessCategoryType.BUFFET
+      ? [
+          {
+            title: "Experience Rewards",
+            href: "/experience-rewards",
+            icon: Gift,
+          },
         ]
       : []
     ),
