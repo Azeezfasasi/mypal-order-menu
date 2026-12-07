@@ -382,5 +382,6 @@ export const BOAT_CRUISE_QUERY_KEYS = {
 /** Experience Rewards receipt uploads (FE-56) */
 export const EXPERIENCE_REWARD_QUERY_KEYS = {
   all: ["experience-rewards"] as const,
-  receiptRequests: (page: number) => [...EXPERIENCE_REWARD_QUERY_KEYS.all, "receipt-requests", page] as const,
+  receiptRequests: (status: string, page: number, limit: number) =>
+    [...EXPERIENCE_REWARD_QUERY_KEYS.all, "receipt-requests", status, page, limit] as const,
 };
