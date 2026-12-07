@@ -1,20 +1,42 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Clock, Gift, Loader2, ReceiptText, ShieldAlert, Utensils } from "lucide-react";
+import { CheckCircle2, Clock, Gift, Loader2, ReceiptText, ShieldAlert, Users, Utensils } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { ExperienceRewardsApi, receiptError } from "@/services/api/experience-rewards-api";
+import type { ReceiptRequestStatus } from "@/types/experience-reward-types";
 import { customerName, timeAgo, VideoThumb } from "./receipt-utils";
 
+const TABS: { status: ReceiptRequestStatus; label: string }[] = [
+  { status: "PENDING", label: "Pending Upload" },
+  { status: "VERIFIED", label: "Verified" },
+  { status: "ALL", label: "All" },
+];
+
+const EMPTY: Record<ReceiptRequestStatus, { title: string; body: string }> = {
+  PENDING: {
+    title: "No receipts to upload",
+    body: "When a customer shares their experience and asks you to add the receipt, they'll show up here.",
+  },
+  VERIFIED: { title: "No receipts uploaded yet", body: "Rewards whose receipt has been uploaded show up here." },
+  ALL: { title: "No experience rewards yet", body: "Rewards customers share with you show up here." },
+};
+
 /**
- * Experience Rewards for waiters (Figma "Experience Reward", FE-56): customers whose reward is waiting for
- * the dining receipt. Only "Pending Upload" exists in the API; Verified / All need a backend list (FE-56).
+ * Experience Rewards for waiters (Figma "Experience Reward", FE-56, FE-64): Pending Upload lists customers whose
+ * reward is waiting for the dining receipt, Verified the ones whose receipt was uploaded, All both.
  */
 export function ReceiptRequestsList() {
   const business = useAuthStore((s) => s.business);
-  const { data, isLoading, isError, error, refetch, isFetching } = ExperienceRewardsApi.useReceiptRequests();
+  const [tab, setTab] = useState<ReceiptRequestStatus>("PENDING");
+  const { data, isLoading, isError, error, refetch, isFetching } = ExperienceRewardsApi.useReceiptRequests(1, 20, tab);
+  // Tab counts, as in the design ("Pending Upload (3)", "Verified (24)"); All has none
+  const pendingCount = ExperienceRewardsApi.useReceiptRequests(1, 1, "PENDING").data?.meta.total;
+  const verifiedCount = ExperienceRewardsApi.useReceiptRequests(1, 1, "VERIFIED").data?.meta.total;
+  const counts: Partial<Record<ReceiptRequestStatus, number | undefined>> = { PENDING: pendingCount, VERIFIED: verifiedCount };
   const requests = data?.data ?? [];
-  const total = data?.meta.total ?? requests.length;
   const problem = isError ? receiptError(error) : null;
 
   return (
@@ -34,8 +56,29 @@ export function ReceiptRequestsList() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="rounded-full bg-orange-600 px-3 py-1 text-xs font-medium text-white">Pending Upload ({total})</span>
+      <div role="tablist" aria-label="Receipt status" className="flex flex-wrap items-center gap-2">
+        {TABS.map((t) => {
+          const active = tab === t.status;
+          const count = counts[t.status];
+          return (
+            <button
+              key={t.status}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(t.status)}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                active
+                  ? "border-orange-600 bg-orange-600 text-white"
+                  : "border-gray-300 bg-white text-gray-700 hover:border-orange-300 hover:text-orange-600"
+              )}
+            >
+              {t.label}
+              {count !== undefined && ` (${count})`}
+            </button>
+          );
+        })}
         {isFetching && !isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />}
       </div>
 
@@ -53,7 +96,7 @@ export function ReceiptRequestsList() {
         </div>
       ) : problem ? (
         <div className="rounded-2xl border border-gray-200 bg-white py-12 text-center text-sm text-gray-500">
-          Couldn&apos;t load the rewards waiting for a receipt.{" "}
+          Couldn&apos;t load the experience rewards.{" "}
           <button type="button" onClick={() => refetch()} className="font-medium text-orange-600 hover:underline">
             Try again
           </button>
@@ -61,15 +104,14 @@ export function ReceiptRequestsList() {
       ) : requests.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-14 text-center">
           <ReceiptText className="h-9 w-9 text-orange-500" />
-          <p className="mt-3 font-medium text-gray-900">No receipts to upload</p>
-          <p className="mt-1 max-w-sm text-sm text-gray-500">
-            When a customer shares their experience and asks you to add the receipt, they&apos;ll show up here.
-          </p>
+          <p className="mt-3 font-medium text-gray-900">{EMPTY[tab].title}</p>
+          <p className="mt-1 max-w-sm text-sm text-gray-500">{EMPTY[tab].body}</p>
         </div>
       ) : (
         <ul className="space-y-3">
           {requests.map((r) => {
             const ago = timeAgo(r.created_at);
+            const uploaded = Boolean(r.receipt_url);
             return (
               <li key={r.id} className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
                 <VideoThumb request={r} className="h-16 w-16" />
@@ -78,6 +120,11 @@ export function ReceiptRequestsList() {
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                     {r.table_number ? (
                       <span className="rounded bg-orange-50 px-1.5 py-0.5 font-medium text-orange-600">Table {r.table_number}</span>
+                    ) : null}
+                    {r.guests ? (
+                      <span className="flex items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">
+                        <Users className="h-3 w-3" /> {r.guests} {r.guests === 1 ? "Guest" : "Guests"}
+                      </span>
                     ) : null}
                     <span className="flex items-center gap-1 text-gray-500">
                       <Gift className="h-3 w-3" /> {r.display_code}
@@ -89,12 +136,28 @@ export function ReceiptRequestsList() {
                     </p>
                   )}
                 </div>
-                <Link
-                  href={`/experience-rewards/${r.id}/receipt`}
-                  className="shrink-0 rounded-full bg-orange-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-orange-700"
-                >
-                  Upload Receipt
-                </Link>
+                {uploaded ? (
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Receipt uploaded
+                    </span>
+                    <a
+                      href={r.receipt_url ?? undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-medium text-orange-600 hover:underline"
+                    >
+                      View receipt
+                    </a>
+                  </div>
+                ) : (
+                  <Link
+                    href={`/experience-rewards/${r.id}/receipt`}
+                    className="shrink-0 rounded-full bg-orange-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-orange-700"
+                  >
+                    Upload Receipt
+                  </Link>
+                )}
               </li>
             );
           })}

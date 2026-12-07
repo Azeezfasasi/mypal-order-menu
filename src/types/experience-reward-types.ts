@@ -7,7 +7,10 @@ export interface ReceiptRequestMedia {
   duration_seconds?: number | null;
 }
 
-/** A PENDING reward submission that has no receipt yet */
+/** receipt-requests ?status: PENDING (no receipt yet, the default), VERIFIED (receipt uploaded) or ALL (BE-50) */
+export type ReceiptRequestStatus = "PENDING" | "VERIFIED" | "ALL";
+
+/** A PENDING reward submission; receipt_url is set once a receipt was uploaded (the Verified tab) */
 export interface ReceiptRequest {
   id: string;
   display_code: string;
@@ -15,8 +18,9 @@ export interface ReceiptRequest {
   receipt_url: string | null;
   customer: { firstname?: string | null; lastname?: string | null } | null;
   media?: ReceiptRequestMedia[];
-  /** Not in the guide's example; shown when the API sends them */
+  /** When the customer submitted the reward ("5 min ago") */
   created_at?: string;
+  /** From the customer's latest Fine Dining or Buffet reservation at the business; null if none */
   table_number?: string | number | null;
   guests?: number | null;
 }

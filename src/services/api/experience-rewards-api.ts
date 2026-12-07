@@ -5,7 +5,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeMutation } from "@/hooks/useEnhancedMutation";
 import type { IBusinessErrorResponse, IBusinessSuccessResponse } from "@/types/api";
-import type { ReceiptRequestsPage, ReceiptUploadResult } from "@/types/experience-reward-types";
+import type { ReceiptRequestStatus, ReceiptRequestsPage, ReceiptUploadResult } from "@/types/experience-reward-types";
 import { EXPERIENCE_REWARD_QUERY_KEYS as KEYS } from "../query-keys";
 import { apiClient, safeApiCall } from "./api-client";
 import { ENDPOINTS } from "./endpoints";
@@ -29,12 +29,14 @@ export const receiptError = (error: unknown) => {
 };
 
 export const ExperienceRewardsApi = {
-  /** Pending rewards with no receipt, newest first. An empty list is normal. */
-  useReceiptRequests: (page = 1, limit = 20) =>
+  /** Rewards by receipt state, newest first: PENDING (no receipt yet), VERIFIED (uploaded) or ALL. An empty list is normal. */
+  useReceiptRequests: (page = 1, limit = 20, status: ReceiptRequestStatus = "PENDING") =>
     useQuery({
-      queryKey: KEYS.receiptRequests(page),
+      queryKey: KEYS.receiptRequests(status, page, limit),
       queryFn: async () => {
-        const data = await safeApiCall<ReceiptRequestsPage>(() => apiClient.get<Res<ReceiptRequestsPage>>(E.RECEIPT_REQUESTS, { params: { page, limit } }));
+        const data = await safeApiCall<ReceiptRequestsPage>(() =>
+          apiClient.get<Res<ReceiptRequestsPage>>(E.RECEIPT_REQUESTS, { params: { page, limit, status } })
+        );
         return data ?? { data: [], meta: { total: 0, page, limit, totalPages: 0 } };
       },
       placeholderData: keepPreviousData,
