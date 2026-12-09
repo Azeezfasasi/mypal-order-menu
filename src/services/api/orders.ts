@@ -76,7 +76,6 @@ export const ordersApi = {
       if (filters.status) params.append("status", filters.status);
       if (filters.branch_id) {
         params.append("branch_id", filters.branch_id);
-        params.append("business_id", filters.branch_id);
       }
       if (filters.startDate) params.append("startDate", filters.startDate);
       if (filters.endDate) params.append("endDate", filters.endDate);
@@ -96,7 +95,7 @@ export const ordersApi = {
    */
   getOrderStats: async (branchId?: string): Promise<OrderStats> => {
     try {
-      const params = branchId ? { branch_id: branchId, business_id: branchId } : {};
+      const params = branchId ? { branch_id: branchId } : {};
       const response = await apiClient.get("/business/orders/stats", { params });
       const payload = response.data?.data ?? response.data ?? {};
 
@@ -136,7 +135,7 @@ export const ordersApi = {
    */
   getScheduledOrders: async (branchId?: string) => {
     try {
-      const params = branchId ? { branch_id: branchId, business_id: branchId } : {};
+      const params = branchId ? { branch_id: branchId } : {};
       const response = await apiClient.get("/business/orders/scheduled", { params });
       return response.data;
     } catch (error) {
