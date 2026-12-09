@@ -3,6 +3,7 @@
 import { apiClient } from "@/services/api/api-client";
 import { ENDPOINTS } from "@/services/api/endpoints";
 import { getAuthActions, useAuthStore } from "@/stores/auth-store";
+import { getActiveBranchId } from "@/stores/branch-context-store";
 import type {
   AxiosError,
   AxiosResponse,
@@ -11,6 +12,11 @@ import type {
 
 // Track verification requests in-flight to avoid recursion
 let isVerifying = false;
+
+// FE-63: routes the API scopes by branch. The chosen branch goes with them as X-Branch-Id (as in
+// business-admin); "All branches" sends none. For members who can't switch, the API uses their own branch.
+const branchAwareRoute =
+  /\/(?:payouts\/bank-accounts|business\/(?:orders?|transactions|reservations?|blackoutdays?|menus)|payments\/business|inventory\/tables|club-reservations|buffet-reservations|create-blackout|dashboard\/offerings-(?:inventory|reservations))(?:\/|\?|$)/;
 
 export const requestInterceptor = async (
   config: InternalAxiosRequestConfig,
@@ -31,6 +37,13 @@ export const requestInterceptor = async (
     const apiKey = process.env.NEXT_PUBLIC_API_KEY;
     if (apiKey) {
       config.headers["X-API-Key"] = apiKey;
+    }
+
+    const activeBranchId = getActiveBranchId();
+    if (activeBranchId && config.url && branchAwareRoute.test(config.url)) {
+      config.headers["X-Branch-Id"] = activeBranchId;
+    } else {
+      delete config.headers["X-Branch-Id"];
     }
 
     // Get token directly from the store
