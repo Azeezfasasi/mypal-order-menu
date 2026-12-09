@@ -10,8 +10,35 @@ import type {
   InternalAxiosRequestConfig,
 } from "axios";
 
-// Track verification requests in-flight to avoid recursion
-let isVerifying = false;
+// One token check shared by every 401 that arrives while it runs. Resolves to
+// true when the session should be cleared. Concurrent 401s (e.g. a dashboard
+// firing several requests after a business switch) must wait for this answer
+// instead of logging the user out before the server has said the token is bad.
+let pendingTokenCheck: Promise<boolean> | null = null;
+
+const checkTokenShouldClear = (): Promise<boolean> => {
+  if (pendingTokenCheck) return pendingTokenCheck;
+  pendingTokenCheck = apiClient
+    .get(ENDPOINTS.BUSINESS_AUTH.VERIFY_TOKEN)
+    .then((verifyResp) => {
+      const serverValid = verifyResp?.data?.data?.isValid;
+      return typeof serverValid === "boolean" ? serverValid === false : false;
+    })
+    .catch((verifyError: unknown) => {
+      const verifyStatus = (verifyError as AxiosError | undefined)?.response
+        ?.status;
+      if (verifyStatus === 401) return true;
+      console.warn(
+        "Token verify call failed (non-401), skipping immediate logout:",
+        verifyError,
+      );
+      return false;
+    })
+    .finally(() => {
+      pendingTokenCheck = null;
+    });
+  return pendingTokenCheck;
+};
 
 // FE-63: routes the API scopes by branch. The chosen branch goes with them as X-Branch-Id (as in
 // business-admin); "All branches" sends none. For members who can't switch, the API uses their own branch.
@@ -106,46 +133,11 @@ export const responseErrorInterceptor = async (
 
   if (error.response?.status === 401 && !isAuthRequest) {
     try {
-      // Attempt a server-side token verification before clearing session.
-      let shouldClear = true;
-
-      // If the original failing request is the verify endpoint itself,
-      // clear session immediately as that's authoritative for token invalidation.
-      // Also skip verification if we're already verifying to prevent recursion.
-      if (isVerifyRequest || isVerifying) {
-        shouldClear = true;
-      } else {
-        try {
-          // Set flag to prevent recursive verification
-          isVerifying = true;
-
-          const verifyResp = await apiClient.get(
-            ENDPOINTS.BUSINESS_AUTH.VERIFY_TOKEN,
-          );
-          const serverValid = verifyResp?.data?.data?.isValid;
-
-          if (typeof serverValid === "boolean") {
-            shouldClear = serverValid === false;
-          } else {
-            shouldClear = false;
-          }
-        } catch (verifyError: unknown) {
-          const verifyStatus = (verifyError as AxiosError | undefined)?.response
-            ?.status;
-          if (verifyStatus === 401) {
-            shouldClear = true;
-          } else {
-            console.warn(
-              "Token verify call failed (non-401), skipping immediate logout:",
-              verifyError,
-            );
-            shouldClear = false;
-          }
-        } finally {
-          // Always reset the flag
-          isVerifying = false;
-        }
-      }
+      // A 401 on the verify call itself is authoritative. Any other 401 waits
+      // for the shared token check, so a valid token is never logged out.
+      const shouldClear = isVerifyRequest
+        ? true
+        : await checkTokenShouldClear();
 
       if (shouldClear) {
         // Clear the session and redirect to login
@@ -163,8 +155,6 @@ export const responseErrorInterceptor = async (
       }
     } catch (storageError) {
       console.error("Error clearing auth store:", storageError);
-      // Reset flag in case of unexpected error
-      isVerifying = false;
     }
   }
 
