@@ -6,6 +6,7 @@ import { OrdersInProgress } from "@/components/dashboard/orders-in-progress";
 import { MealPrepAlert } from "@/components/dashboard/meal-prep-alert";
 import { useOrderStats, useActiveOrders } from "@/hooks/use-orders";
 import { useAuthStore } from "@/stores/auth-store";
+import { useBranchContextStore } from "@/stores/branch-context-store";
 import { AlertCircle, Loader } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Image from "next/image";
@@ -14,15 +15,9 @@ import type { Order } from "@/services/api/orders";
 export default function OrderManagement() {
   const [searchQuery, setSearchQuery] = useState("");
   const business = useAuthStore((state) => state.business);
-  const primaryLinkedBusinessId = business?.linkedBusinesses?.find((lb) => lb.is_primary)?.id;
-  const businessExt = business as unknown as Record<string, unknown> | null;
-  const branchId =
-    primaryLinkedBusinessId ??
-    business?.id ??
-    (businessExt?.primaryBusinessId as string | undefined) ??
-    (businessExt?.primary_business_id as string | undefined) ??
-    business?.linkedBusinesses?.[0]?.id ??
-    undefined;
+  // FE-63: the branch picked in the header ("" = all branches). Members who can't switch get their own
+  // branch from the API whatever is sent.
+  const branchId = useBranchContextStore((state) => state.activeBranchId) || undefined;
 
   const categoryName = String(business?.category?.name ?? "").toLowerCase();
   const categoryType = String(business?.category?.business_type ?? business?.business_type ?? "").toLowerCase();
@@ -38,7 +33,7 @@ export default function OrderManagement() {
   // The orders API authorizes Mainstream and Iconic Delicacies accounts only
   // (per the 403 message: "Required: Mainstream, Iconic Delicacies").
   const canAccessOrders = isIconicDelicacy || isMainstream;
-  const shouldFetchOrders = canAccessOrders && !!branchId;
+  const shouldFetchOrders = canAccessOrders;
 
   const ordersBranchId = shouldFetchOrders ? branchId : undefined;
 

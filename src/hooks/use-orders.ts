@@ -218,7 +218,8 @@ export const useOrderStats = (branchId?: string, enabled = true): UseOrderStatsR
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!enabled || !branchId) {
+    // No branchId = all branches (FE-63)
+    if (!enabled) {
       setLoading(false);
       setError(null);
       setStats(null);
@@ -319,8 +320,9 @@ export const useActiveOrders = (branchId?: string | string[], enabled = true): U
           }
         }
 
-        if (normalizedOrders.length === 0) {
-          console.log("useActiveOrders fallback to no branchId");
+        // Only "All branches" (no branch) loads every branch's orders. A branch with no orders stays
+        // empty instead of falling back to other branches' orders (FE-63).
+        if (branchIds.length === 0) {
           const response = await ordersApi.getActiveOrders();
           console.log("useActiveOrders fallback response:", response);
           normalizedOrders = getOrdersFromResponse(response);

@@ -1,6 +1,7 @@
 "use client";
 
 import AccountSwitcher from "@/components/account-switcher/AccountSwitcher";
+import { BranchSwitcher } from "@/components/branch/branch-switcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -234,6 +235,9 @@ export default function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
             </div>
           </SheetContent>
         </Sheet>
+
+        {/* Branch the app shows (FE-63) */}
+        <BranchSwitcher />
 
         {/* Business switcher */}
         <div className="md:mr-2 mr-1">

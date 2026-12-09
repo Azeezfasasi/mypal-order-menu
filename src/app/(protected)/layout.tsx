@@ -7,6 +7,8 @@ import { NotificationWelcomeModal } from "@/components/notifications/notificatio
 import { PushNotificationListener } from "@/components/notifications/push-notification-listener";
 import ProtectedRoute from "@/components/protected-route";
 import SafeNotificationWrapper from "@/components/safe-notification-wrapper";
+import { NoBranchAssigned } from "@/components/branch/no-branch-assigned";
+import { useBranchAccess } from "@/hooks/use-branch-access";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNotificationWelcome } from "@/hooks/useNotificationWelcome";
 import { cn } from "@/lib/utils";
@@ -20,6 +22,9 @@ export default function DashboardLayout({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const isMobile = useMediaQuery("(max-width: 1023px)");
+
+  // FE-63: a member who can't switch branches and has no branch sees nothing until one is assigned
+  const branchAccess = useBranchAccess();
 
 
   // Notification welcome modal
@@ -69,7 +74,9 @@ export default function DashboardLayout({
 
             {/* Content - Scrollable */}
             <main className="flex-1 overflow-y-auto">
-              <div className="p-6">{children}</div>
+              <div className="p-6">
+                {branchAccess.blocked ? <NoBranchAssigned /> : children}
+              </div>
             </main>
           </div>
         </div>
