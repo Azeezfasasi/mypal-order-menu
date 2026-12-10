@@ -1,12 +1,13 @@
 'use client'
 import { Plus } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation'
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import AddMenuModal from './AddMenuItem';
 import AddMenuCategoryModal from './AddMenuCategory';
 
 const tabs = [
     { label: 'Menu', title: 'Menu Manager', route: "/menu" },
+    { label: 'Set Menus', title: 'Set Menus', route: "/menu/set-menus", subtitle: 'Create and manage curated dining experiences for your customers.' },
     { label: 'Orders', title: 'Orders', route: "/menu/orders" },
     { label: 'Waiters', title: 'Waiters', route: "/menu/waiters" },
     { label: 'Kitchen', title: 'Kitchen', route: "/menu/kitchen" },
@@ -42,7 +43,8 @@ export const MenuActions = () => {
     )
 }
 
-const Header = ({ showActions = true }: { showActions?: boolean }) => {
+/** `actions` replaces the Menu tab's Add Category / Add Item buttons */
+const Header = ({ showActions = true, actions }: { showActions?: boolean; actions?: ReactNode }) => {
 
     const pathname = usePathname();
     const router = useRouter();
@@ -61,7 +63,7 @@ const Header = ({ showActions = true }: { showActions?: boolean }) => {
         <div className="mb-6">
             <div className="mb-5">
                 <h1 className="text-2xl font-bold text-gray-900">{tabs.find(x => x.route === pathname)?.title}</h1>
-                <p className="text-[#667185] text-sm font-medium">Manage your business operations effortlessly</p>
+                <p className="text-[#667185] text-sm font-medium">{tabs.find(x => x.route === pathname)?.subtitle ?? 'Manage your business operations effortlessly'}</p>
             </div>
 
             <div className="flex items-end justify-between gap-4 lg:flex-col-reverse lg:items-start">
@@ -94,9 +96,9 @@ const Header = ({ showActions = true }: { showActions?: boolean }) => {
                 </p>
             </div>
 
-            {showActions && (
+            {(actions || showActions) && (
                 <div className="flex justify-end mt-5">
-                    <MenuActions />
+                    {actions ?? <MenuActions />}
                 </div>
             )}
         </div>

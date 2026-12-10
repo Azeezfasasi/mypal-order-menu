@@ -315,6 +315,14 @@ export const ENDPOINTS = {
     DELETE: (id: string | number) => `/menu/business/fine_dining/${id}`,
     GET_ALL: "/menu/fine_dinings",
   },
+  /** Fine dining Set Menus (FE-48; BE-76) */
+  SET_MENUS: {
+    LIST: "/business/set-menus",
+    ONE: (id: string) => `/business/set-menus/${id}`,
+    STATUS: (id: string) => `/business/set-menus/${id}/status`,
+    STATS: "/business/set-menus/stats",
+    UPLOAD: "/business/set-menus/upload",
+  },
   FINEDINING_CUISINE: {
     LIST: "/cuisine/categories",
     MY: "/my-cuisine-categories",
