@@ -48,6 +48,14 @@ export const BUSINESS_ACTIVITY_QUERY_KEYS = {
     [...BUSINESS_ACTIVITY_QUERY_KEYS.all, "detail", id] as const,
 } as const;
 
+/** Fine dining Set Menus (FE-48) */
+export const SET_MENU_QUERY_KEYS = {
+  all: ["set-menus"] as const,
+  stats: () => [...SET_MENU_QUERY_KEYS.all, "stats"] as const,
+  list: (params: Record<string, unknown>) => [...SET_MENU_QUERY_KEYS.all, "list", params] as const,
+  one: (id: string) => [...SET_MENU_QUERY_KEYS.all, "one", id] as const,
+};
+
 export const FINE_DINING_MENU_QUERY_KEYS = {
   all: ["fineDiningMenus"] as const,
   lists: () => [...FINE_DINING_MENU_QUERY_KEYS.all, "list"] as const,
